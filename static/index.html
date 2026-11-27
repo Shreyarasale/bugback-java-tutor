@@ -1,0 +1,1404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BugBack: Reason About the Bug Before You See the Fix</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,400&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css" />
+  <style>
+    :root {
+      --bg: #f5f1e8;
+      --surface: #fcfaf6;
+      --surface-alt: #f7f3eb;
+      --ink: #1a1916;
+      --ink-muted: #5f5a51;
+      --border: #dfd7c9;
+      --accent: #b3392b;
+      --accent-hover: #962b1f;
+      --accent-soft: #f7e4e1;
+      --code-bg: #171715;
+      --code-gutter: #201f1c;
+      --code-ink: #f1ede6;
+      --success: #1f6b45;
+      --success-soft: #e2f3ea;
+      --warn: #94550f;
+      --warn-soft: #fcf0dc;
+      --radius: 14px;
+      --shadow: 0 2px 12px rgba(26, 25, 22, 0.04);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.55;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Minimal Top Navigation Bar */
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 13px 26px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      flex-wrap: wrap;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .brand-name {
+      font-family: "Newsreader", Georgia, serif;
+      font-size: 1.55rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+      text-decoration: none;
+    }
+
+    .stepper {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .step-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      color: var(--ink-muted);
+      transition: all 0.2s ease;
+    }
+
+    .step-pill .num {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.7rem;
+      background: var(--border);
+      color: var(--ink);
+    }
+
+    .step-pill.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .step-pill.active .num {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .step-pill.done {
+      border-color: var(--success);
+      background: var(--success-soft);
+      color: var(--success);
+    }
+
+    .step-pill.done .num {
+      background: var(--success);
+      color: #fff;
+    }
+
+    .sample-select-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .sample-select {
+      font-family: inherit;
+      font-size: 0.83rem;
+      font-weight: 600;
+      color: var(--ink);
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 7px 12px;
+      cursor: pointer;
+      transition: border-color 0.15s ease;
+    }
+
+    .sample-select:hover,
+    .sample-select:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    /* Main Split-Pane Workbench */
+    .workbench {
+      flex: 1;
+      display: grid;
+      grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
+      gap: 22px;
+      padding: 22px 26px 32px;
+      max-width: 1520px;
+      width: 100%;
+      margin: 0 auto;
+      align-items: start;
+    }
+
+    .pane {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .pane-header {
+      padding: 13px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--surface-alt);
+    }
+
+    .pane-title {
+      font-size: 0.88rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .mode-badge {
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: #ece5d8;
+      color: var(--ink-muted);
+    }
+
+    .mode-badge.attempt-mode {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    /* CodeMirror Dark Editorial Editor */
+    .editor-wrap {
+      background: var(--code-bg);
+      border-bottom: 1px solid #2b2925;
+      position: relative;
+    }
+
+    .CodeMirror {
+      height: 310px;
+      font-family: "JetBrains Mono", Consolas, monospace;
+      font-size: 13.5px;
+      line-height: 1.62;
+      background: var(--code-bg);
+      color: var(--code-ink);
+    }
+
+    .CodeMirror-gutters {
+      background: var(--code-gutter);
+      border-right: 1px solid #2b2925;
+    }
+
+    .CodeMirror-linenumber { color: #787369; }
+    .CodeMirror-cursor { border-left: 2px solid #e67e6e; }
+    .CodeMirror-selected { background: rgba(179, 57, 43, 0.35) !important; }
+    .cm-s-default .cm-keyword { color: #f08a7a; font-weight: 500; }
+    .cm-s-default .cm-atom { color: #d6a4ff; }
+    .cm-s-default .cm-number { color: #f2c57c; }
+    .cm-s-default .cm-def { color: #8fd3f4; }
+    .cm-s-default .cm-variable { color: #f1ede6; }
+    .cm-s-default .cm-variable-2 { color: #c7e2ff; }
+    .cm-s-default .cm-variable-3, .cm-s-default .cm-type { color: #ffd18c; }
+    .cm-s-default .cm-string { color: #a7db9e; }
+    .cm-s-default .cm-comment { color: #868074; font-style: italic; }
+    .cm-s-default .cm-operator { color: #e2d7c5; }
+
+    .editor-placeholder {
+      position: absolute;
+      top: 12px;
+      left: 52px;
+      right: 20px;
+      pointer-events: none;
+      font-family: "JetBrains Mono", Consolas, monospace;
+      font-size: 13px;
+      color: #6d685f;
+      line-height: 1.6;
+    }
+
+    .meta-inputs {
+      display: grid;
+      grid-template-columns: 1.25fr 0.75fr 0.9fr;
+      gap: 12px;
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    .meta-inputs label {
+      display: block;
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--ink-muted);
+      margin-bottom: 5px;
+    }
+
+    .meta-inputs input,
+    .meta-inputs textarea {
+      width: 100%;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-family: inherit;
+      font-size: 0.83rem;
+      background: #fff;
+      color: var(--ink);
+    }
+
+    .meta-inputs textarea {
+      font-family: "JetBrains Mono", Consolas, monospace;
+      font-size: 0.79rem;
+      resize: none;
+      height: 36px;
+    }
+
+    .meta-inputs input:focus,
+    .meta-inputs textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .action-bar {
+      padding: 13px 18px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      background: var(--surface-alt);
+      border-bottom: 1px solid var(--border);
+    }
+
+    button.btn {
+      font-family: inherit;
+      font-size: 0.85rem;
+      font-weight: 600;
+      border-radius: 9px;
+      padding: 9px 16px;
+      cursor: pointer;
+      border: 1px solid transparent;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: all 0.15s ease;
+    }
+
+    button.btn:disabled { opacity: 0.48; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-success:hover:not(:disabled) { background: #175335; }
+    .btn-secondary { background: #fff; color: var(--ink); border-color: var(--border); }
+    .btn-secondary:hover:not(:disabled) { border-color: var(--ink-muted); }
+    .btn-ghost { background: transparent; color: var(--ink-muted); margin-left: auto; }
+    .btn-ghost:hover:not(:disabled) { color: var(--ink); }
+
+    /* Live Console Drawer */
+    .console-drawer {
+      background: #131311;
+      color: #e9e4db;
+    }
+
+    .console-header {
+      padding: 9px 18px;
+      background: #1d1c19;
+      border-bottom: 1px solid #2b2925;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.74rem;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: #b7b0a4;
+    }
+
+    .console-status {
+      font-family: "JetBrains Mono", Consolas, monospace;
+      font-size: 0.72rem;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: #2c2a26;
+      color: #d6cfc3;
+    }
+
+    .console-status.ok { background: rgba(31, 107, 69, 0.35); color: #7ce3a9; }
+    .console-status.err { background: rgba(179, 57, 43, 0.38); color: #ff9c91; }
+
+    .console-body {
+      padding: 13px 18px;
+      font-family: "JetBrains Mono", Consolas, monospace;
+      font-size: 0.82rem;
+      min-height: 112px;
+      max-height: 215px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .console-muted { color: #7f796e; }
+    .console-stdout { color: #d8f3dc; }
+    .console-stderr { color: #ff9f94; margin-top: 6px; }
+
+    /* Right Pane: Concept Mentor */
+    .tutor-body {
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .welcome-card {
+      padding: 34px 24px;
+      text-align: center;
+      border: 1px dashed var(--border);
+      border-radius: 12px;
+      background: var(--surface-alt);
+    }
+
+    .welcome-card h2 {
+      font-family: "Newsreader", Georgia, serif;
+      font-size: 1.6rem;
+      font-weight: 600;
+      margin: 0 0 10px;
+    }
+
+    .welcome-card p {
+      color: var(--ink-muted);
+      font-size: 0.93rem;
+      max-width: 440px;
+      margin: 0 auto 12px;
+    }
+
+    .error-banner {
+      background: #fdeceb;
+      border: 1px solid #efb8b3;
+      color: #8c2318;
+      padding: 10px 14px;
+      border-radius: 9px;
+      font-size: 0.86rem;
+    }
+
+    .concept-badge {
+      display: inline-flex;
+      align-items: center;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 0.8rem;
+      font-weight: 700;
+      padding: 5px 12px;
+      border-radius: 999px;
+    }
+
+    .concept-summary {
+      margin: 8px 0 0;
+      font-size: 0.92rem;
+      color: var(--ink-muted);
+    }
+
+    /* Visual Diagram Card */
+    .diagram-card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 14px 16px;
+    }
+
+    .diagram-title {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--ink-muted);
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .diagram-svg-wrap {
+      width: 100%;
+      overflow-x: auto;
+      background: var(--surface-alt);
+      border-radius: 8px;
+      border: 1px solid #ece5d8;
+      padding: 8px;
+    }
+
+    .diagram-caption {
+      font-size: 0.82rem;
+      color: var(--ink-muted);
+      margin: 8px 0 0;
+    }
+
+    /* Guiding Question Card */
+    .guiding-card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      border-radius: 11px;
+      padding: 15px 18px;
+    }
+
+    .guiding-eyebrow {
+      font-size: 0.71rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+      margin-bottom: 5px;
+    }
+
+    .guiding-question {
+      font-family: "Newsreader", Georgia, serif;
+      font-size: 1.22rem;
+      font-style: italic;
+      margin: 0;
+      color: var(--ink);
+    }
+
+    /* Level 2 Deeper Nudge Card */
+    .nudge-card {
+      background: var(--warn-soft);
+      border: 1px solid #ebd0a3;
+      border-left: 4px solid var(--warn);
+      border-radius: 11px;
+      padding: 14px 16px;
+      color: #5b3408;
+      animation: fadeSlide 0.3s ease;
+    }
+
+    .nudge-eyebrow {
+      font-size: 0.71rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--warn);
+      margin-bottom: 4px;
+    }
+
+    .nudge-actions {
+      margin-top: 10px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .lock-banner {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.83rem;
+      color: var(--ink-muted);
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px 13px;
+    }
+
+    /* Mastery & Compiler Verification Card */
+    .mastery-card {
+      border-radius: 11px;
+      padding: 15px 17px;
+      border: 1px solid transparent;
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 14px;
+      align-items: center;
+      animation: fadeSlide 0.35s ease;
+    }
+
+    .mastery-card.pass {
+      background: var(--success-soft);
+      border-color: #b6dec7;
+      color: #15422a;
+    }
+
+    .mastery-card.retry {
+      background: var(--warn-soft);
+      border-color: #ecd1a6;
+      color: #653b09;
+    }
+
+    .ring-wrap {
+      width: 66px;
+      height: 66px;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .ring-wrap svg { transform: rotate(-90deg); }
+
+    .ring-text {
+      position: absolute;
+      font-family: "JetBrains Mono", Consolas, monospace;
+      font-size: 0.82rem;
+      font-weight: 700;
+    }
+
+    .badge-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 6px;
+    }
+
+    .verify-chip {
+      font-family: "JetBrains Mono", Consolas, monospace;
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.75);
+    }
+
+    /* Accordion */
+    .accordion {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      animation: fadeSlide 0.4s ease;
+    }
+
+    .acc-item {
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      background: #fff;
+      overflow: hidden;
+    }
+
+    .acc-trigger {
+      width: 100%;
+      background: var(--surface-alt);
+      border: 0;
+      padding: 13px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: inherit;
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--ink);
+      cursor: pointer;
+      text-align: left;
+    }
+
+    .acc-trigger:hover { background: #f0e9dd; }
+
+    .acc-panel {
+      padding: 15px 16px;
+      border-top: 1px solid var(--border);
+    }
+
+    /* Side-by-Side Diff */
+    .diff-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .diff-col {
+      background: var(--code-bg);
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid #2b2925;
+    }
+
+    .diff-col-head {
+      font-size: 0.71rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 6px 10px;
+      background: #22211d;
+      color: #cfc8bc;
+    }
+
+    .diff-col-head.bug { color: #ff9c91; }
+    .diff-col-head.fix { color: #7ce3a9; }
+
+    .diff-lines {
+      padding: 8px 0;
+      font-family: "JetBrains Mono", Consolas, monospace;
+      font-size: 0.78rem;
+      line-height: 1.55;
+      overflow-x: auto;
+    }
+
+    .diff-line { padding: 1px 10px; white-space: pre; color: #e9e4db; }
+    .diff-line.removed { background: rgba(179, 57, 43, 0.28); color: #ffd4cf; }
+    .diff-line.added { background: rgba(31, 107, 69, 0.32); color: #cbf5dc; }
+
+    pre.starter-code {
+      background: var(--code-bg);
+      color: var(--code-ink);
+      font-family: "JetBrains Mono", Consolas, monospace;
+      font-size: 0.8rem;
+      padding: 12px;
+      border-radius: 8px;
+      overflow-x: auto;
+      margin: 8px 0 12px;
+    }
+
+    .hidden { display: none !important; }
+
+    .spinner {
+      width: 14px;
+      height: 14px;
+      border: 2px solid rgba(255, 255, 255, 0.4);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+
+    .spinner-dark {
+      border-color: rgba(25, 24, 21, 0.25);
+      border-top-color: var(--ink);
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @media (max-width: 1024px) {
+      .workbench { grid-template-columns: 1fr; padding: 16px; }
+      .diff-grid { grid-template-columns: 1fr; }
+      .meta-inputs { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand-name" href="/">BugBack</a>
+
+    <nav class="stepper" aria-label="Progress">
+      <div class="step-pill active" id="pill-1"><span class="num">1</span> Paste</div>
+      <div class="step-pill" id="pill-2"><span class="num">2</span> Diagnose and Hint</div>
+      <div class="step-pill" id="pill-3"><span class="num">3</span> Attempt</div>
+      <div class="step-pill" id="pill-4"><span class="num">4</span> Reveal</div>
+    </nav>
+
+    <div class="sample-select-wrap">
+      <select id="sample-dropdown" class="sample-select" aria-label="Load Sample Bug">
+        <option value="">Load Sample Bug &#9662;</option>
+        <option value="string_eq">String == (Reference vs. Value)</option>
+        <option value="matrix_args">Matrix Addition (CLI args)</option>
+        <option value="stack_class">Stack Class (Top Pointer and Overflow)</option>
+        <option value="student_scanner">Student Array + Scanner (nextLine Skip)</option>
+        <option value="custom_exception">Custom Exception (DivisionByZero)</option>
+      </select>
+    </div>
+  </header>
+
+  <main class="workbench">
+    <!-- Left Pane: Java Editor + Inputs + Live Console -->
+    <section class="pane">
+      <div class="pane-header">
+        <div class="pane-title">
+          Java Editor
+          <span class="mode-badge" id="editor-mode-badge">Step 1: Paste Bug</span>
+        </div>
+      </div>
+
+      <div class="editor-wrap">
+        <textarea id="code-editor"></textarea>
+        <div id="editor-placeholder" class="editor-placeholder">
+          // Paste any Java snippet or full class (packages and Scanner supported),<br />
+          // or choose an example from "Load Sample Bug" in the top right.
+        </div>
+      </div>
+
+      <div class="meta-inputs">
+        <div>
+          <label for="error-msg">Error Message / Unexpected Behavior</label>
+          <input id="error-msg" type="text" placeholder="e.g. prints nothing, ArrayIndexOutOfBoundsException..." />
+        </div>
+        <div>
+          <label for="cli-args">CLI Args (main args[])</label>
+          <input id="cli-args" type="text" placeholder="e.g. 2" />
+        </div>
+        <div>
+          <label for="stdin-input">Program Stdin (Scanner)</label>
+          <textarea id="stdin-input" placeholder="e.g. 21&#10;Alice"></textarea>
+        </div>
+      </div>
+
+      <div class="action-bar">
+        <button type="button" class="btn btn-secondary" id="btn-run">
+          &#9654; Run Java
+        </button>
+        <button type="button" class="btn btn-primary" id="btn-diagnose">
+          Diagnose Bug
+        </button>
+        <button type="button" class="btn btn-success hidden" id="btn-attempt">
+          Test and Submit Fix
+        </button>
+        <button type="button" class="btn btn-ghost" id="btn-reset">
+          Clear
+        </button>
+      </div>
+
+      <div class="console-drawer">
+        <div class="console-header">
+          <span>javac / java Sandbox Console</span>
+          <span class="console-status" id="console-status">Idle</span>
+        </div>
+        <div class="console-body" id="console-body">
+          <span class="console-muted">Click "Run Java" to compile and run your code, or "Test and Submit Fix" after diagnosis.</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Pane: Logic Trace -->
+    <section class="pane">
+      <div class="pane-header">
+        <div class="pane-title">Logic Trace</div>
+      </div>
+
+      <div class="tutor-body">
+        <div id="error-banner" class="error-banner hidden" role="alert"></div>
+
+        <!-- Initial Welcome State -->
+        <div id="welcome-state" class="welcome-card">
+          <h2>Reason about the bug before you see the fix.</h2>
+          <p>
+            Paste any Java program on the left (or pick one from <strong>Load Sample Bug</strong>), run it in the real <code>javac</code> sandbox, and click <strong>Diagnose Bug</strong>.
+          </p>
+          <p style="font-size: 0.8rem; margin-bottom: 0;">
+            1. Paste &rarr; 2. Concept and Guiding Question &rarr; 3. Fix and Verify &rarr; 4. Reveal Diff and Practice
+          </p>
+        </div>
+
+        <!-- Step 2 and 3: Diagnosis + Visual Diagram + Guiding Question -->
+        <div id="diagnosis-panel" class="hidden" style="display: flex; flex-direction: column; gap: 15px;">
+          <div>
+            <span class="concept-badge" id="concept-tag"></span>
+            <p class="concept-summary" id="concept-summary"></p>
+          </div>
+
+          <div class="diagram-card">
+            <div class="diagram-title">
+              <span id="diagram-title">Visual Mental-Model Diagram</span>
+              <span>Concept View</span>
+            </div>
+            <div class="diagram-svg-wrap" id="diagram-svg-wrap"></div>
+            <p class="diagram-caption" id="diagram-caption"></p>
+          </div>
+
+          <div class="guiding-card">
+            <div class="guiding-eyebrow">Guiding Question</div>
+            <p class="guiding-question" id="guiding-question"></p>
+          </div>
+
+          <div class="lock-banner" id="lock-banner">
+            <span>&#128274;</span>
+            <span>Edit the code on the left and click <strong>Test and Submit Fix</strong> to evaluate your fix and unlock the official solution.</span>
+          </div>
+        </div>
+
+        <!-- Step 3 Evaluation Card (shown after every attempt) -->
+        <div id="attempt-result-panel" class="hidden" style="display: flex; flex-direction: column; gap: 14px;">
+          <div id="mastery-card" class="mastery-card">
+            <div class="ring-wrap">
+              <svg width="66" height="66" viewBox="0 0 68 68">
+                <circle cx="34" cy="34" r="28" fill="none" stroke="rgba(0,0,0,0.12)" stroke-width="6" />
+                <circle id="mastery-ring" cx="34" cy="34" r="28" fill="none" stroke="currentColor" stroke-width="6"
+                  stroke-linecap="round" stroke-dasharray="175.93" stroke-dashoffset="175.93"
+                  style="transition: stroke-dashoffset 0.9s ease;" />
+              </svg>
+              <span class="ring-text" id="mastery-pct">0%</span>
+            </div>
+            <div>
+              <div class="badge-row">
+                <span class="verify-chip" id="chip-decision">Decision: pending</span>
+                <span class="verify-chip" id="chip-compiler">javac: pending</span>
+              </div>
+              <div style="font-weight: 700; font-size: 0.96rem; margin-bottom: 4px;" id="mastery-title"></div>
+              <div style="font-size: 0.88rem; margin-bottom: 4px;" id="mastery-feedback"></div>
+              <div style="font-size: 0.82rem; opacity: 0.88;" id="mastery-worked"></div>
+            </div>
+          </div>
+
+          <!-- Optional Level 2 Deeper Nudge (when attempt is not yet resolved) -->
+          <div id="nudge-card" class="nudge-card hidden">
+            <div class="nudge-eyebrow">Level 2 Deeper Nudge</div>
+            <div id="nudge-text" style="font-size: 0.9rem;"></div>
+            <div class="nudge-actions">
+              <span style="font-size: 0.8rem; opacity: 0.9;">Edit your code and click <strong>Test and Submit Fix</strong> to try again, or:</span>
+              <button type="button" class="btn btn-secondary" id="btn-reveal-anyway" style="padding: 6px 12px; font-size: 0.8rem;">
+                Reveal Official Fix Anyway
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Step 4: Reveal Accordion (Official Diff + Interactive Practice) -->
+        <div id="reveal-panel" class="hidden">
+          <div class="accordion">
+            <div class="acc-item">
+              <button type="button" class="acc-trigger" data-acc="diff">
+                <span>1. Official Fix and Side-by-Side Diff</span>
+                <span id="acc-icon-diff">&#9662;</span>
+              </button>
+              <div class="acc-panel" id="acc-panel-diff">
+                <div class="diff-grid">
+                  <div class="diff-col">
+                    <div class="diff-col-head bug">Original Buggy Code</div>
+                    <div class="diff-lines" id="diff-original"></div>
+                  </div>
+                  <div class="diff-col">
+                    <div class="diff-col-head fix">Official Fix</div>
+                    <div class="diff-lines" id="diff-fixed"></div>
+                  </div>
+                </div>
+                <p id="official-fix-explanation" style="margin: 0; font-size: 0.88rem; color: var(--ink-muted);"></p>
+              </div>
+            </div>
+
+            <div class="acc-item">
+              <button type="button" class="acc-trigger" data-acc="practice">
+                <span>2. Practice Problem: <em id="practice-title-inline"></em></span>
+                <span id="acc-icon-practice">&#9656;</span>
+              </button>
+              <div class="acc-panel hidden" id="acc-panel-practice">
+                <p id="practice-prompt" style="margin: 0 0 8px; font-size: 0.9rem;"></p>
+                <pre class="starter-code" id="practice-starter"></pre>
+                <button type="button" class="btn btn-primary" id="btn-load-practice">
+                  Load Practice Bug into Editor &rarr;
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/clike/clike.min.js"></script>
+  <script>
+    const SAMPLES = {
+      string_eq: {
+        code: `String a = new String("hi");\nif (a == "hi") {\n    System.out.println("match");\n}`,
+        error: "Prints nothing. Why didn't it print match?",
+        cliArgs: "",
+        stdin: "",
+      },
+      matrix_args: {
+        code: `public class MatrixAddition {\n    public static void main(String[] args) {\n        int n = Integer.parseInt(args[1]);\n        int[][] a = {{1, 2}, {3, 4}};\n        int[][] b = {{5, 6}, {7, 8}};\n        int[][] sum = new int[n][n];\n        for (int i = 0; i <= n; i++) {\n            for (int j = 0; j < n; j++) {\n                sum[i][j] = a[i][j] + b[i][j];\n                System.out.print(sum[i][j] + " ");\n            }\n            System.out.println();\n        }\n    }\n}`,
+        error: "ArrayIndexOutOfBoundsException when passing matrix order 2 via CLI args",
+        cliArgs: "2",
+        stdin: "",
+      },
+      stack_class: {
+        code: `class IntStack {\n    int[] arr = new int[3];\n    int top = 0;\n\n    void push(int val) {\n        if (top == arr.length) {\n            System.out.println("Stack Overflow");\n            return;\n        }\n        arr[++top] = val;\n    }\n\n    int pop() {\n        return arr[top--];\n    }\n}\n\npublic class StackDemo {\n    public static void main(String[] args) {\n        IntStack s = new IntStack();\n        s.push(10);\n        s.push(20);\n        s.push(30);\n        System.out.println("Popped: " + s.pop());\n    }\n}`,
+        error: "ArrayIndexOutOfBoundsException: Index 3 out of bounds for length 3 on third push",
+        cliArgs: "",
+        stdin: "",
+      },
+      student_scanner: {
+        code: `import java.util.Scanner;\n\npublic class StudentLab {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        int n = sc.nextInt();\n        String[] names = new String[n];\n        for (int i = 0; i < n; i++) {\n            names[i] = sc.nextLine();\n        }\n        for (String name : names) {\n            System.out.println("Student: [" + name + "]");\n        }\n    }\n}`,
+        error: "First student name prints empty [] and last student name is skipped!",
+        cliArgs: "",
+        stdin: "2\nAnanya Rao\nRohan Verma\n",
+      },
+      custom_exception: {
+        code: `package lab.exceptions;\n\nclass DivisionByZeroException extends Exception {\n    DivisionByZeroException(String msg) { super(msg); }\n}\n\npublic class DivideDemo {\n    static int divide(int a, int b) {\n        if (b == 0) {\n            throw new DivisionByZeroException("Cannot divide by zero");\n        }\n        return a / b;\n    }\n\n    public static void main(String[] args) {\n        try {\n            System.out.println(divide(10, 0));\n        } catch (DivisionByZeroException e) {\n            System.out.println("Caught: " + e.getMessage());\n        }\n    }\n}`,
+        error: "Compilation error: unreported exception DivisionByZeroException; must be caught or declared to be thrown",
+        cliArgs: "",
+        stdin: "",
+      },
+    };
+
+    const el = (id) => document.getElementById(id);
+
+    const editor = CodeMirror.fromTextArea(el("code-editor"), {
+      mode: "text/x-java",
+      lineNumbers: true,
+      indentUnit: 4,
+      tabSize: 4,
+      lineWrapping: true,
+    });
+
+    function syncPlaceholder() {
+      el("editor-placeholder").classList.toggle("hidden", editor.getValue().length > 0);
+    }
+    editor.on("change", syncPlaceholder);
+
+    let activeSessionId = null;
+    let lastPracticeStarter = "";
+    let lastPracticePrompt = "";
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function showError(msg) {
+      const b = el("error-banner");
+      b.textContent = msg;
+      b.classList.remove("hidden");
+    }
+
+    function clearError() {
+      const b = el("error-banner");
+      b.textContent = "";
+      b.classList.add("hidden");
+    }
+
+    function setStep(step) {
+      for (let i = 1; i <= 4; i++) {
+        const p = el(`pill-${i}`);
+        p.classList.remove("active", "done");
+        if (i < step) p.classList.add("done");
+        else if (i === step) p.classList.add("active");
+      }
+    }
+
+    function setBtnLoading(btn, loading, idleHtml, loadingText, darkSpinner = false) {
+      btn.disabled = loading;
+      btn.innerHTML = loading
+        ? `<span class="spinner ${darkSpinner ? "spinner-dark" : ""}"></span>${loadingText}`
+        : idleHtml;
+    }
+
+    function renderConsole(exec) {
+      const status = el("console-status");
+      const body = el("console-body");
+
+      if (!exec) {
+        status.className = "console-status";
+        status.textContent = "Idle";
+        body.innerHTML = `<span class="console-muted">Click "Run Java" to compile and run your code, or "Test and Submit Fix" after diagnosis.</span>`;
+        return;
+      }
+
+      if (!exec.available) {
+        status.className = "console-status";
+        status.textContent = "JDK Unavailable";
+        body.innerHTML = `<div class="console-muted">${escapeHtml(exec.stderr)}</div>`;
+        return;
+      }
+
+      if (exec.succeeded) {
+        status.className = "console-status ok";
+        status.textContent = `Exit 0 · ${exec.duration_ms}ms`;
+      } else {
+        status.className = "console-status err";
+        status.textContent = exec.timed_out
+          ? `Timeout · ${exec.duration_ms}ms`
+          : `${exec.stage === "compile" ? "Compile Error" : "Runtime Error"} (exit ${exec.exit_code}) · ${exec.duration_ms}ms`;
+      }
+
+      let html = "";
+      if (exec.stdout) {
+        html += `<div class="console-stdout">${escapeHtml(exec.stdout)}</div>`;
+      } else if (exec.succeeded) {
+        html += `<div class="console-muted">(Program exited cleanly with no stdout output)</div>`;
+      }
+      if (exec.stderr) {
+        html += `<div class="console-stderr">${escapeHtml(exec.stderr)}</div>`;
+      }
+      body.innerHTML = html;
+    }
+
+    function renderDiagram(diagram) {
+      el("diagram-title").textContent = diagram.title || "Visual Mental-Model Diagram";
+      el("diagram-caption").textContent = diagram.caption || "";
+
+      const left = (diagram.left_boxes || []).slice(0, 4);
+      const right = (diagram.right_boxes || []).slice(0, 4);
+      const links = diagram.links || [];
+
+      const rowCount = Math.max(left.length, right.length, 1);
+      const boxW = 195;
+      const boxH = 52;
+      const gapY = 16;
+      const topPad = 42;
+      const leftX = 18;
+      const rightX = 337;
+      const width = 550;
+      const height = topPad + rowCount * (boxH + gapY) + 12;
+
+      const posMap = {};
+      let svg = `<svg viewBox="0 0 ${width} ${height}" width="100%" style="display:block; max-height:290px;" xmlns="http://www.w3.org/2000/svg">`;
+      svg += `<defs>
+        <marker id="arrow-normal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#5f5a51" />
+        </marker>
+        <marker id="arrow-bug" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#b3392b" />
+        </marker>
+      </defs>`;
+
+      svg += `<text x="${leftX + boxW / 2}" y="22" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="700" fill="#5f5a51">${escapeHtml(diagram.left_heading || "Left")}</text>`;
+      svg += `<text x="${rightX + boxW / 2}" y="22" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="700" fill="#5f5a51">${escapeHtml(diagram.right_heading || "Right")}</text>`;
+
+      function drawBox(b, x, idx, side) {
+        const y = topPad + idx * (boxH + gapY);
+        posMap[b.id] = { x: side === "left" ? x + boxW : x, y: y + boxH / 2 };
+        const fill = b.highlight ? "#f7e4e1" : "#ffffff";
+        const stroke = b.highlight ? "#b3392b" : "#d6cdbe";
+        const sw = b.highlight ? 2 : 1.25;
+        const lblColor = b.highlight ? "#962b1f" : "#5f5a51";
+
+        svg += `<rect x="${x}" y="${y}" width="${boxW}" height="${boxH}" rx="8" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" />`;
+        svg += `<text x="${x + 12}" y="${y + 20}" font-family="Inter, sans-serif" font-size="11" font-weight="700" fill="${lblColor}">${escapeHtml(b.label).slice(0, 26)}</text>`;
+        svg += `<text x="${x + 12}" y="${y + 39}" font-family="JetBrains Mono, monospace" font-size="12" font-weight="500" fill="#1a1916">${escapeHtml(b.value).slice(0, 24)}</text>`;
+      }
+
+      left.forEach((b, i) => drawBox(b, leftX, i, "left"));
+      right.forEach((b, i) => drawBox(b, rightX, i, "right"));
+
+      links.forEach((lnk) => {
+        const src = posMap[lnk.from_id];
+        const dst = posMap[lnk.to_id];
+        if (!src || !dst) return;
+        const color = lnk.is_bug ? "#b3392b" : "#5f5a51";
+        const dash = lnk.is_bug ? `stroke-dasharray="5,4"` : "";
+        const marker = lnk.is_bug ? "url(#arrow-bug)" : "url(#arrow-normal)";
+        const midX = (src.x + dst.x) / 2;
+        const midY = (src.y + dst.y) / 2 - 6;
+
+        svg += `<path d="M ${src.x} ${src.y} C ${midX} ${src.y}, ${midX} ${dst.y}, ${dst.x - 4} ${dst.y}" fill="none" stroke="${color}" stroke-width="2" ${dash} marker-end="${marker}" />`;
+        if (lnk.label) {
+          svg += `<rect x="${midX - 44}" y="${midY - 11}" width="88" height="17" rx="4" fill="#fcfaf6" stroke="${color}" stroke-width="0.8" />`;
+          svg += `<text x="${midX}" y="${midY + 1}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" font-weight="600" fill="${color}">${escapeHtml(lnk.label).slice(0, 14)}</text>`;
+        }
+      });
+
+      svg += `</svg>`;
+      el("diagram-svg-wrap").innerHTML = svg;
+    }
+
+    function renderSideBySideDiff(originalCode, fixedCode) {
+      const origLines = (originalCode || "").split("\n");
+      const fixLines = (fixedCode || "").split("\n");
+      const maxLen = Math.max(origLines.length, fixLines.length);
+
+      let origHtml = "";
+      let fixHtml = "";
+      for (let i = 0; i < maxLen; i++) {
+        const o = origLines[i] ?? "";
+        const f = fixLines[i] ?? "";
+        const changed = o.trim() !== f.trim();
+        origHtml += `<div class="diff-line ${changed && o ? "removed" : ""}">${escapeHtml(o || " ")}</div>`;
+        fixHtml += `<div class="diff-line ${changed && f ? "added" : ""}">${escapeHtml(f || " ")}</div>`;
+      }
+      el("diff-original").innerHTML = origHtml;
+      el("diff-fixed").innerHTML = fixHtml;
+    }
+
+    function unlockReveal(data) {
+      renderSideBySideDiff(data.original_code, data.official_fix_code);
+      el("official-fix-explanation").textContent = data.official_fix_explanation;
+
+      lastPracticeStarter = data.practice_problem_starter_code;
+      lastPracticePrompt = data.practice_problem_prompt;
+      el("practice-title-inline").textContent = data.practice_problem_title;
+      el("practice-prompt").textContent = data.practice_problem_prompt;
+      el("practice-starter").textContent = data.practice_problem_starter_code;
+
+      el("lock-banner").classList.add("hidden");
+      el("nudge-card").classList.add("hidden");
+      el("reveal-panel").classList.remove("hidden");
+      setStep(4);
+    }
+
+    function resetWorkbench() {
+      clearError();
+      activeSessionId = null;
+      editor.setValue("");
+      el("error-msg").value = "";
+      el("cli-args").value = "";
+      el("stdin-input").value = "";
+      el("sample-dropdown").value = "";
+      el("btn-attempt").classList.add("hidden");
+      el("editor-mode-badge").textContent = "Step 1: Paste Bug";
+      el("editor-mode-badge").classList.remove("attempt-mode");
+      el("welcome-state").classList.remove("hidden");
+      el("diagnosis-panel").classList.add("hidden");
+      el("attempt-result-panel").classList.add("hidden");
+      el("reveal-panel").classList.add("hidden");
+      renderConsole(null);
+      setStep(1);
+    }
+
+    // Sample Dropdown
+    el("sample-dropdown").addEventListener("change", (e) => {
+      const key = e.target.value;
+      if (!key || !SAMPLES[key]) return;
+      const s = SAMPLES[key];
+      clearError();
+      activeSessionId = null;
+      editor.setValue(s.code);
+      el("error-msg").value = s.error;
+      el("cli-args").value = s.cliArgs;
+      el("stdin-input").value = s.stdin;
+      el("btn-attempt").classList.add("hidden");
+      el("editor-mode-badge").textContent = "Step 1: Paste Bug";
+      el("editor-mode-badge").classList.remove("attempt-mode");
+      el("welcome-state").classList.remove("hidden");
+      el("diagnosis-panel").classList.add("hidden");
+      el("attempt-result-panel").classList.add("hidden");
+      el("reveal-panel").classList.add("hidden");
+      renderConsole(null);
+      setStep(1);
+    });
+
+    // Accordion
+    document.querySelectorAll(".acc-trigger").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.acc;
+        const panel = el(`acc-panel-${key}`);
+        const icon = el(`acc-icon-${key}`);
+        const opening = panel.classList.contains("hidden");
+        panel.classList.toggle("hidden", !opening);
+        icon.innerHTML = opening ? "&#9662;" : "&#9656;";
+      });
+    });
+
+    // Run Java
+    el("btn-run").addEventListener("click", async () => {
+      clearError();
+      const code = editor.getValue().trim();
+      if (!code) {
+        showError("Paste Java code in the editor first.");
+        return;
+      }
+      const btn = el("btn-run");
+      setBtnLoading(btn, true, "&#9654; Run Java", "Running javac...", true);
+      try {
+        const res = await fetch("/api/run-java", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            code,
+            stdin: el("stdin-input").value,
+            cli_args: el("cli-args").value,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Java execution failed.");
+        renderConsole(data);
+      } catch (err) {
+        showError(err.message || "Could not run Java.");
+      } finally {
+        setBtnLoading(btn, false, "&#9654; Run Java", "Running javac...", true);
+      }
+    });
+
+    // Step 2: Diagnose Bug
+    el("btn-diagnose").addEventListener("click", async () => {
+      clearError();
+      const code = editor.getValue().trim();
+      const errorMessage = el("error-msg").value.trim();
+      if (!code) {
+        showError("Paste your Java code or choose a sample from the top right first.");
+        return;
+      }
+
+      const btn = el("btn-diagnose");
+      setBtnLoading(btn, true, "Diagnose Bug", "Diagnosing...");
+
+      try {
+        const res = await fetch("/api/diagnose", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            code,
+            error_message: errorMessage,
+            stdin: el("stdin-input").value,
+            cli_args: el("cli-args").value,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Diagnosis failed.");
+
+        activeSessionId = data.session_id;
+        el("concept-tag").textContent = data.concept_tag;
+        el("concept-summary").textContent = data.concept_summary;
+        el("guiding-question").textContent = data.guiding_question;
+        renderDiagram(data.visual_diagram);
+
+        el("welcome-state").classList.add("hidden");
+        el("diagnosis-panel").classList.remove("hidden");
+        el("attempt-result-panel").classList.add("hidden");
+        el("reveal-panel").classList.add("hidden");
+        el("lock-banner").classList.remove("hidden");
+        el("btn-attempt").classList.remove("hidden");
+        el("editor-mode-badge").textContent = "Step 3: Fix and Submit";
+        el("editor-mode-badge").classList.add("attempt-mode");
+        setStep(3);
+      } catch (err) {
+        showError(err.message || "Diagnosis failed.");
+      } finally {
+        setBtnLoading(btn, false, "Diagnose Bug", "Diagnosing...");
+      }
+    });
+
+    // Step 3: Test & Submit Fix
+    el("btn-attempt").addEventListener("click", async () => {
+      clearError();
+      if (!activeSessionId) {
+        showError("Diagnose a bug first before submitting a fix.");
+        return;
+      }
+      const studentAttempt = editor.getValue().trim();
+      if (!studentAttempt) {
+        showError("Write your corrected Java code in the editor first.");
+        return;
+      }
+
+      const btn = el("btn-attempt");
+      setBtnLoading(btn, true, "Test and Submit Fix", "Compiling + Scoring...");
+
+      try {
+        const res = await fetch("/api/attempt", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            session_id: activeSessionId,
+            student_attempt: studentAttempt,
+            stdin: el("stdin-input").value,
+            cli_args: el("cli-args").value,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Evaluation failed.");
+
+        renderConsole(data.execution);
+
+        const pct = Math.round(data.score * 100);
+        const circ = 175.93;
+        const ring = el("mastery-ring");
+        ring.style.strokeDashoffset = String(circ);
+        requestAnimationFrame(() => {
+          ring.style.strokeDashoffset = String(circ * (1 - data.score));
+        });
+        el("mastery-pct").textContent = `${pct}%`;
+
+        const card = el("mastery-card");
+        card.className = "mastery-card " + (data.resolved ? "pass" : "retry");
+        el("chip-decision").textContent = `gemini-decision-1: ${pct}% (conf ${Math.round(data.confidence * 100)}%)`;
+        el("chip-compiler").textContent = !data.execution.available
+          ? "javac: N/A"
+          : data.execution.succeeded
+          ? `javac: PASS (${data.execution.duration_ms}ms)`
+          : `javac: FAIL (${data.execution.stage})`;
+
+        el("mastery-title").textContent = data.resolved
+          ? "Concept Resolved and Verified!"
+          : `Attempt #${data.attempts}: Not Quite Resolved Yet`;
+        el("mastery-feedback").textContent = data.feedback;
+        el("mastery-worked").textContent = data.what_worked;
+
+        el("attempt-result-panel").classList.remove("hidden");
+
+        if (data.resolved) {
+          unlockReveal(data);
+        } else {
+          el("nudge-text").textContent = data.level2_nudge || "Re-check the highlighted line in the diagram and try again.";
+          el("nudge-card").classList.remove("hidden");
+          el("lock-banner").classList.add("hidden");
+          setStep(3);
+        }
+      } catch (err) {
+        showError(err.message || "Evaluation failed.");
+      } finally {
+        setBtnLoading(btn, false, "Test and Submit Fix", "Compiling + Scoring...");
+      }
+    });
+
+    // Reveal Official Fix Anyway (only after >=1 attempt in Step 3)
+    el("btn-reveal-anyway").addEventListener("click", async () => {
+      if (!activeSessionId) return;
+      clearError();
+      const btn = el("btn-reveal-anyway");
+      setBtnLoading(btn, true, "Reveal Official Fix Anyway", "Unlocking...", true);
+      try {
+        const res = await fetch("/api/reveal", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ session_id: activeSessionId }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Could not unlock fix.");
+        unlockReveal(data);
+      } catch (err) {
+        showError(err.message || "Could not unlock fix.");
+      } finally {
+        setBtnLoading(btn, false, "Reveal Official Fix Anyway", "Unlocking...", true);
+      }
+    });
+
+    // Load Practice Problem into Editor
+    el("btn-load-practice").addEventListener("click", () => {
+      if (!lastPracticeStarter) return;
+      clearError();
+      activeSessionId = null;
+      editor.setValue(lastPracticeStarter);
+      el("error-msg").value = "Practice: " + lastPracticePrompt.slice(0, 120);
+      el("cli-args").value = "";
+      el("stdin-input").value = "";
+      el("sample-dropdown").value = "";
+      el("btn-attempt").classList.add("hidden");
+      el("editor-mode-badge").textContent = "Practice Mode: Run or Diagnose";
+      el("editor-mode-badge").classList.remove("attempt-mode");
+      el("welcome-state").classList.remove("hidden");
+      el("diagnosis-panel").classList.add("hidden");
+      el("attempt-result-panel").classList.add("hidden");
+      el("reveal-panel").classList.add("hidden");
+      renderConsole(null);
+      setStep(1);
+      editor.focus();
+    });
+
+    el("btn-reset").addEventListener("click", resetWorkbench);
+    syncPlaceholder();
+  </script>
+</body>
+</html>
