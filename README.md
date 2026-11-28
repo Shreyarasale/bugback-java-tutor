@@ -41,20 +41,18 @@ cd bugback-java-tutor
 python -m venv venv
 
 Activate the virtual environment:
-
 Windows (PowerShell):
-
 PowerShell
 .\venv\Scripts\Activate.ps1
 macOS / Linux:
-
 Bash
 source venv/bin/activate
 
-2. Install Dependencies
+### 2. Install Dependencies
 Bash
 pip install -r requirements.txt
-3. Create the .env File
+
+### 3. Create the .env File
 In the root folder (bugback-java-tutor/), create a file named .env and add your Gemini API key (make sure .env is in .gitignore so your key is never pushed to GitHub):
 
 Windows (PowerShell):
@@ -67,7 +65,7 @@ Bash
 echo "GEMINI_API_KEY=your_api_key_here" > .env
 Replace your_api_key_here with your actual Gemini API key.
 
-4. Start the Server and Run the App
+### 4. Start the Server and Run the App
 Bash
 uvicorn main:app --reload
 Open http://127.0.0.1:8000 in your browser, paste a buggy Java program, fill in CLI Args or Program Stdin (Scanner) if your code reads input, and click Run Java.
