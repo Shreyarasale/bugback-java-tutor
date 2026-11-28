@@ -5,7 +5,6 @@
 
 BugBack is a Java debugging workbench built for engineering lab courses. Instead of handing over patched code right away like a standard AI chatbot, it keeps the solution locked on the server until you diagnose the root cause and submit a working fix yourself.
 
-* **Live App:** https://bugback-656137153592.asia-south1.run.app
 * **Repository:** https://github.com/Shreyarasale/bugback-java-tutor
 
 ## Why BugBack
